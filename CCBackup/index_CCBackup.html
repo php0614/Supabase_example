@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Supabase CSV Example</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      background: #f5f5f5;
+      color: #111;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .card {
+      background: #ffffff;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      padding: 36px 40px;
+      width: 100%;
+      max-width: 480px;
+    }
+
+    h1 {
+      font-size: 1.3rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #111;
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: #666;
+      margin-bottom: 28px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #444;
+      margin-bottom: 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    input[type="text"], input[type="password"], textarea {
+      width: 100%;
+      padding: 10px 13px;
+      border: 1px solid #ddd;
+      border-radius: 7px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      background: #fafafa;
+      color: #111;
+      outline: none;
+      transition: border-color 0.15s;
+      resize: vertical;
+    }
+
+    input[type="text"]:focus,
+    input[type="password"]:focus,
+    textarea:focus {
+      border-color: #3b82f6;
+      background: #fff;
+    }
+
+    .field { margin-bottom: 18px; }
+
+    .row { display: flex; gap: 10px; margin-top: 8px; }
+
+    button {
+      padding: 11px 22px;
+      border: none;
+      border-radius: 7px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, background 0.15s;
+    }
+
+    button:active { opacity: 0.8; }
+
+    .btn-primary { background: #3b82f6; color: #fff; flex: 1; }
+    .btn-primary:hover { background: #2563eb; }
+
+    .btn-secondary { background: #e5e7eb; color: #333; }
+    .btn-secondary:hover { background: #d1d5db; }
+
+    #status {
+      margin-top: 14px;
+      font-size: 0.85rem;
+      padding: 9px 13px;
+      border-radius: 6px;
+      display: none;
+    }
+
+    #status.ok  { background: #dcfce7; color: #166534; display: block; }
+    #status.err { background: #fee2e2; color: #991b1b; display: block; }
+    #status.info{ background: #dbeafe; color: #1e40af; display: block; }
+
+    .divider {
+      border: none;
+      border-top: 1px solid #eee;
+      margin: 22px 0;
+    }
+
+    #setup-section p {
+      font-size: 0.82rem;
+      color: #888;
+      margin-top: 10px;
+      line-height: 1.5;
+    }
+
+    #setup-section p a { color: #3b82f6; text-decoration: none; }
+
+    #main-section { display: none; }
+
+    .connected-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: #166534;
+      background: #dcfce7;
+      border-radius: 20px;
+      padding: 3px 10px;
+      margin-bottom: 20px;
+    }
+
+    .dot { width: 7px; height: 7px; background: #22c55e; border-radius: 50%; }
+
+    .reset-link {
+      font-size: 0.78rem;
+      color: #aaa;
+      cursor: pointer;
+      text-decoration: underline;
+      float: right;
+      margin-top: 2px;
+    }
+    .reset-link:hover { color: #666; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h1>Supabase CSV Example</h1>
+  <p class="subtitle">Three text fields — saved as a CSV file in Supabase Storage.</p>
+
+  <!-- ── Setup section (first visit) ── -->
+  <div id="setup-section">
+    <div class="field">
+      <label>Supabase Anon Key <span class="reset-link" id="reset-link" style="display:none" onclick="resetKey()">Reset</span></label>
+      <input type="password" id="anon-key" placeholder="eyJhb…" autocomplete="off" />
+    </div>
+
+    <div class="field">
+      <label>Storage Bucket Name</label>
+      <input type="text" id="bucket-name" value="csv-data" placeholder="csv-data" />
+    </div>
+
+    <button class="btn-primary" style="width:100%" onclick="connect()">Connect &amp; Load</button>
+
+    <p>
+      Get your Anon Key from your Supabase dashboard →
+      <strong>Project Settings → API → Project API Keys → anon public</strong>.<br><br>
+      Storage bucket: go to <strong>Storage</strong> in your dashboard, create a new bucket named
+      <code>csv-data</code>, and in its policies allow the <em>anon</em> role to
+      <strong>SELECT</strong> (read) and <strong>INSERT / UPDATE</strong> (write).
+    </p>
+  </div>
+
+  <hr class="divider" id="divider" style="display:none" />
+
+  <!-- ── Main section ── -->
+  <div id="main-section">
+    <div class="connected-badge"><span class="dot"></span> Connected to Supabase</div>
+
+    <div class="field">
+      <label>Row 1</label>
+      <textarea id="text1" rows="2" placeholder="Enter text for row 1…"></textarea>
+    </div>
+    <div class="field">
+      <label>Row 2</label>
+      <textarea id="text2" rows="2" placeholder="Enter text for row 2…"></textarea>
+    </div>
+    <div class="field">
+      <label>Row 3</label>
+      <textarea id="text3" rows="2" placeholder="Enter text for row 3…"></textarea>
+    </div>
+
+    <div class="row">
+      <button class="btn-primary" onclick="saveData()">Save to CSV</button>
+      <button class="btn-secondary" onclick="loadData()">Reload</button>
+    </div>
+  </div>
+
+  <div id="status"></div>
+</div>
+
+<script>
+  const SUPABASE_URL = 'https://upqnxyllnenivehmallp.supabase.co';
+  const CSV_FILENAME = 'textbox-data.csv';
+  const LS_KEY_ANON  = 'sb_anon_key';
+  const LS_KEY_BUCKET = 'sb_bucket';
+
+  let sbClient = null;
+  let bucketName = '';
+
+  // ── Auto-connect if credentials are stored ──────────────────────────────
+  window.addEventListener('DOMContentLoaded', () => {
+    const savedKey    = localStorage.getItem(LS_KEY_ANON);
+    const savedBucket = localStorage.getItem(LS_KEY_BUCKET);
+    if (savedKey) {
+      document.getElementById('anon-key').value    = savedKey;
+      document.getElementById('reset-link').style.display = 'inline';
+    }
+    if (savedBucket) {
+      document.getElementById('bucket-name').value = savedBucket;
+    }
+    if (savedKey && savedBucket) {
+      connect();
+    }
+  });
+
+  function showStatus(msg, type) {
+    const el = document.getElementById('status');
+    el.textContent = msg;
+    el.className = type;
+  }
+
+  function resetKey() {
+    localStorage.removeItem(LS_KEY_ANON);
+    localStorage.removeItem(LS_KEY_BUCKET);
+    location.reload();
+  }
+
+  async function connect() {
+    const key    = document.getElementById('anon-key').value.trim();
+    const bucket = document.getElementById('bucket-name').value.trim();
+
+    if (!key)    { showStatus('Please enter your Supabase Anon Key.', 'err'); return; }
+    if (!bucket) { showStatus('Please enter a bucket name.', 'err'); return; }
+
+    sbClient   = supabase.createClient(SUPABASE_URL, key);
+    bucketName = bucket;
+
+    localStorage.setItem(LS_KEY_ANON,   key);
+    localStorage.setItem(LS_KEY_BUCKET, bucket);
+
+    document.getElementById('setup-section').style.display = 'none';
+    document.getElementById('divider').style.display       = 'block';
+    document.getElementById('main-section').style.display  = 'block';
+    document.getElementById('reset-link').style.display    = 'inline';
+
+    await loadData();
+  }
+
+  // ── Load CSV from Supabase Storage ───────────────────────────────────────
+  async function loadData() {
+    showStatus('Loading…', 'info');
+    const { data, error } = await sbClient.storage
+      .from(bucketName)
+      .download(CSV_FILENAME);
+
+    if (error) {
+      if (error.message && error.message.toLowerCase().includes('not found')) {
+        showStatus('No saved data yet. Enter text and hit Save.', 'info');
+      } else {
+        showStatus('Load error: ' + error.message, 'err');
+      }
+      return;
+    }
+
+    const raw  = await data.text();
+    const rows = parseCSV(raw);
+
+    document.getElementById('text1').value = rows[0] ?? '';
+    document.getElementById('text2').value = rows[1] ?? '';
+    document.getElementById('text3').value = rows[2] ?? '';
+    showStatus('Loaded from Supabase Storage.', 'ok');
+  }
+
+  // ── Save CSV to Supabase Storage ─────────────────────────────────────────
+  async function saveData() {
+    showStatus('Saving…', 'info');
+
+    const values = [
+      document.getElementById('text1').value,
+      document.getElementById('text2').value,
+      document.getElementById('text3').value,
+    ];
+
+    const csvContent = values
+      .map(v => '"' + v.replace(/"/g, '""') + '"')
+      .join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv' });
+
+    const { error } = await sbClient.storage
+      .from(bucketName)
+      .upload(CSV_FILENAME, blob, {
+        upsert: true,
+        contentType: 'text/csv',
+      });
+
+    if (error) {
+      showStatus('Save error: ' + error.message, 'err');
+    } else {
+      showStatus('Saved successfully to ' + CSV_FILENAME, 'ok');
+    }
+  }
+
+  // ── Minimal CSV parser (single-column, one value per line) ───────────────
+  function parseCSV(raw) {
+    return raw.split('\n').map(line => {
+      line = line.trim();
+      if (line.startsWith('"') && line.endsWith('"')) {
+        return line.slice(1, -1).replace(/""/g, '"');
+      }
+      return line;
+    });
+  }
+</script>
+</body>
+</html>

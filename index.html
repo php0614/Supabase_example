@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Supabase CSV Example</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      background: #f5f5f5;
+      color: #111;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .card {
+      background: #ffffff;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      padding: 36px 40px;
+      width: 100%;
+      max-width: 480px;
+    }
+
+    h1 {
+      font-size: 1.3rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #111;
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: #666;
+      margin-bottom: 28px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #444;
+      margin-bottom: 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    textarea {
+      width: 100%;
+      padding: 10px 13px;
+      border: 1px solid #ddd;
+      border-radius: 7px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      background: #fafafa;
+      color: #111;
+      outline: none;
+      transition: border-color 0.15s;
+      resize: vertical;
+    }
+
+    textarea:focus {
+      border-color: #3b82f6;
+      background: #fff;
+    }
+
+    .field { margin-bottom: 18px; }
+
+    .row { display: flex; gap: 10px; margin-top: 8px; }
+
+    button {
+      padding: 11px 22px;
+      border: none;
+      border-radius: 7px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, background 0.15s;
+    }
+
+    button:active { opacity: 0.8; }
+    button:disabled { opacity: 0.5; cursor: default; }
+
+    .btn-primary   { background: #3b82f6; color: #fff; flex: 1; }
+    .btn-primary:hover:not(:disabled) { background: #2563eb; }
+
+    .btn-secondary { background: #e5e7eb; color: #333; }
+    .btn-secondary:hover:not(:disabled) { background: #d1d5db; }
+
+    #status {
+      margin-top: 14px;
+      font-size: 0.85rem;
+      padding: 9px 13px;
+      border-radius: 6px;
+      display: none;
+    }
+
+    #status.ok   { background: #dcfce7; color: #166534; display: block; }
+    #status.err  { background: #fee2e2; color: #991b1b; display: block; }
+    #status.info { background: #dbeafe; color: #1e40af; display: block; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h1>Supabase CSV Example</h1>
+  <p class="subtitle">Data is saved as a CSV file in Supabase Storage.</p>
+
+  <div class="field">
+    <label>Row 1</label>
+    <textarea id="text1" rows="2" placeholder="Enter text for row 1…"></textarea>
+  </div>
+  <div class="field">
+    <label>Row 2</label>
+    <textarea id="text2" rows="2" placeholder="Enter text for row 2…"></textarea>
+  </div>
+  <div class="field">
+    <label>Row 3</label>
+    <textarea id="text3" rows="2" placeholder="Enter text for row 3…"></textarea>
+  </div>
+
+  <div class="row">
+    <button class="btn-primary" id="btn-save" onclick="saveData()">Save to CSV</button>
+    <button class="btn-secondary" id="btn-reload" onclick="loadData()">Reload</button>
+  </div>
+
+  <div id="status"></div>
+</div>
+
+<script>
+  const SUPABASE_URL = 'https://upqnxyllnenivehmallp.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_o7KDz58nXdjLN7TwOw2Xhg_VBWzOccH';
+  const BUCKET       = 'csv-data';
+  const CSV_FILE     = 'textbox-data.csv';
+
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  function showStatus(msg, type) {
+    const el = document.getElementById('status');
+    el.textContent = msg;
+    el.className = type;
+  }
+
+  function setBusy(busy) {
+    document.getElementById('btn-save').disabled   = busy;
+    document.getElementById('btn-reload').disabled = busy;
+  }
+
+  async function loadData() {
+    setBusy(true);
+    showStatus('Loading…', 'info');
+
+    const { data, error } = await sb.storage.from(BUCKET).download(CSV_FILE);
+
+    if (error) {
+      if (error.message && error.message.toLowerCase().includes('not found')) {
+        showStatus('No saved data yet — enter text and press Save.', 'info');
+      } else {
+        showStatus('Load error: ' + error.message, 'err');
+      }
+      setBusy(false);
+      return;
+    }
+
+    const rows = parseCSV(await data.text());
+    document.getElementById('text1').value = rows[0] ?? '';
+    document.getElementById('text2').value = rows[1] ?? '';
+    document.getElementById('text3').value = rows[2] ?? '';
+    showStatus('Loaded from Supabase Storage.', 'ok');
+    setBusy(false);
+  }
+
+  async function saveData() {
+    setBusy(true);
+    showStatus('Saving…', 'info');
+
+    const values = [
+      document.getElementById('text1').value,
+      document.getElementById('text2').value,
+      document.getElementById('text3').value,
+    ];
+
+    const csv  = values.map(v => '"' + v.replace(/"/g, '""') + '"').join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+
+    const { error } = await sb.storage
+      .from(BUCKET)
+      .upload(CSV_FILE, blob, { upsert: true, contentType: 'text/csv' });
+
+    if (error) {
+      showStatus('Save error: ' + error.message, 'err');
+    } else {
+      showStatus('Saved to ' + BUCKET + '/' + CSV_FILE, 'ok');
+    }
+    setBusy(false);
+  }
+
+  function parseCSV(raw) {
+    return raw.split('\n').map(line => {
+      line = line.trim();
+      if (line.startsWith('"') && line.endsWith('"')) {
+        return line.slice(1, -1).replace(/""/g, '"');
+      }
+      return line;
+    });
+  }
+
+  // Auto-load on page open
+  loadData();
+</script>
+</body>
+</html>
