@@ -156,19 +156,31 @@
     setBusy(true);
     showStatus('Loading…', 'info');
 
-    const { data, error } = await sb.storage.from(BUCKET).download(CSV_FILE);
+    // Fetch directly with a timestamp to bypass any CDN / browser cache
+    const { data: { publicUrl } } = sb.storage.from(BUCKET).getPublicUrl(CSV_FILE);
+    let response;
+    try {
+      response = await fetch(publicUrl + '?t=' + Date.now(), {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache, no-store' }
+      });
+    } catch (err) {
+      showStatus('Load error: ' + err.message, 'err');
+      setBusy(false);
+      return;
+    }
 
-    if (error) {
-      if (error.message && error.message.toLowerCase().includes('not found')) {
+    if (!response.ok) {
+      if (response.status === 404) {
         showStatus('No saved data yet — enter text and press Save.', 'info');
       } else {
-        showStatus('Load error: ' + error.message, 'err');
+        showStatus('Load error: HTTP ' + response.status, 'err');
       }
       setBusy(false);
       return;
     }
 
-    const rows = parseCSV(await data.text());
+    const rows = parseCSV(await response.text());
     document.getElementById('text1').value = rows[0] ?? '';
     document.getElementById('text2').value = rows[1] ?? '';
     document.getElementById('text3').value = rows[2] ?? '';
